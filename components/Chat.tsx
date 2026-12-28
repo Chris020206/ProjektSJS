@@ -136,7 +136,7 @@ export function Chat(p: Props) {
             ? <button type="button" className="primary" onClick={p.onStop}>Avbryt</button>
             : <button className="primary" disabled={uploading || (!p.draft.trim() && p.files.length === 0)}>Skicka</button>}
         </div>
-        <p className="fine">Det du skriver och laddar upp skickas till AI-tjänsten Claude. Ta bort personnummer först. AI:n kan ha fel, så läs igenom innan du söker.</p>
+        <p className="fine">Det du skriver och laddar upp skickas till AI-tjänsten Claude. Ta bort personnummer först. AI:n kan ha fel, så läs igenom innan du söker. <a href="/integritet">Så hanteras dina uppgifter</a></p>
       </form>
     </section>
   );

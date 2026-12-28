@@ -99,11 +99,34 @@ Hela samtalet skickas med varje gång, så långa samtal kostar mer. För Haiku 
 
 En ny CV-mall kräver ett namn i `Template` (`lib/state.ts`) och `TEMPLATES` (`components/CvPanel.tsx`), regler i `globals.css` och ett typsnitt i `lib/docx.ts`.
 
-## Innan sajten öppnas för andra
+## Publicera sajten
 
-- **Kostnad.** Alla som når sajten använder din nyckel. Sätt en månadsgräns i Claude Console. Spärren i `lib/ratelimit.ts` räknar per serverprocess och räcker inte för många användare; lägg till inloggning eller en delad räknare.
-- **Personuppgifter.** Inget sparas på servern, men CV-innehåll skickas till Anthropic. Du är personuppgiftsansvarig och behöver en integritetspolicy och ett personuppgiftsbiträdesavtal.
-- **Lagring.** Allt ligger i besökarens webbläsare. Konton som fungerar på flera enheter kräver en databas.
+Sajten är anpassad för [Vercel](https://vercel.com/), som hämtar koden från GitHub och publicerar varje ändring på `main`. Gratisplanen Hobby gäller privat, icke-kommersiellt bruk.
+
+1. Logga in på Vercel med GitHub och välj **Hobby**.
+2. Öppna [vercel.com/new](https://vercel.com/new) och importera `ProjektSJS`.
+3. Lägg in variablerna nedan under **Environment Variables** och klicka på **Deploy**.
+4. Koppla in [Upstash Redis](https://vercel.com/marketplace/upstash/upstash-kv) med gratisplanen och en region i EU, anslut den till projektet och publicera om. Utan den räknas gränserna per server och blir bara ungefärliga.
+
+| Variabel | Värde |
+|---|---|
+| `ANTHROPIC_API_KEY` | En egen nyckel för den publicerade sajten |
+| `ANTHROPIC_MODEL` | `claude-haiku-5-5` |
+| `DAILY_BUDGET_USD` | Högsta AI-kostnad per dygn, till exempel `0.50` |
+| `SITE_OWNER` | Namnet som ska stå på integritetssidan |
+| `CONTACT_EMAIL` | E-postadressen som ska stå på integritetssidan |
+
+En ändrad variabel börjar gälla först när sajten publiceras om.
+
+### Skydd mot kostnader och missbruk
+
+- `lib/budget.ts` stänger av chatten när dagens budget är slut. Kostnaden är en uppskattning, och svar som redan pågår får bli klara, så summan kan gå över lite.
+- `lib/ratelimit.ts` begränsar varje besökare till 15 meddelanden i minuten och 60 per dygn.
+- Stäng av auto-reload i Claude Console. Då kan sajten aldrig kosta mer än krediterna du redan köpt.
+
+### Personuppgifter
+
+Integritetssidan ligger på `/integritet` och beskriver hur sajten fungerar i dag. Uppdatera `app/integritet/page.tsx` om du byter leverantör eller börjar spara något på servern. Texten är inte granskad av en jurist.
 
 ## Test
 

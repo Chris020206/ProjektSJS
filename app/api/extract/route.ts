@@ -4,7 +4,7 @@ import { rateLimited } from "@/lib/ratelimit";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  if (rateLimited(req, "extract", 20)) {
+  if (await rateLimited(req, "extract", 20)) {
     return Response.json({ message: "För många filer på kort tid. Vänta en minut." }, { status: 429 });
   }
   if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE + 10_000) {

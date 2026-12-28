@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runTool, TOOLS } from "../lib/assistant";
+import { budgetSpent, cost, spend } from "../lib/budget";
 import { ExtractError, extractFile } from "../lib/extract";
 import { parseHistory } from "../lib/history";
 import { buildSearchParams, safeUrl, toJob } from "../lib/jobsearch";
+import { rateLimited } from "../lib/ratelimit";
 import { buildUserMessage, EMPTY, EMPTY_PROFILE } from "../lib/state";
 
 test("sökparametrar översätts till JobSearch", () => {
@@ -59,4 +61,26 @@ test("filer som inte går att läsa ger begripliga fel", async () => {
   await assert.rejects(extractFile("a.exe", new Uint8Array(5)), ExtractError);
   await assert.rejects(extractFile("a.pdf", new Uint8Array(50)), /skadad/);
   await assert.rejects(extractFile("a.txt", new TextEncoder().encode("kort")), /ingen text/);
+});
+
+test("kostnaden räknas per modell", () => {
+  const usage = { input_tokens: 10_000, output_tokens: 1_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  assert.equal(cost("claude-haiku-5-5", usage), 1_500);
+  assert.equal(cost("claude-haiku-5-5", { ...usage, input_tokens: 200_000 }), 102_500);
+  assert.equal(cost("okänd-modell", usage), cost("claude-opus-5-6", usage));
+});
+
+test("dagsgränsen stoppar när den är nådd", async () => {
+  process.env.DAILY_BUDGET_USD = "0,01";
+  assert.equal(await budgetSpent(), false);
+  await spend(10_000);
+  assert.equal(await budgetSpent(), true);
+  delete process.env.DAILY_BUDGET_USD;
+});
+
+test("spärren räknar varje besökare för sig", async () => {
+  const from = (ip: string) => new Request("http://x", { headers: { "x-forwarded-for": ip } });
+  assert.equal(await rateLimited(from("1.1.1.1"), "test", 1, 86_400), false);
+  assert.equal(await rateLimited(from("1.1.1.1"), "test", 1, 86_400), true);
+  assert.equal(await rateLimited(from("2.2.2.2"), "test", 1, 86_400), false);
 });
