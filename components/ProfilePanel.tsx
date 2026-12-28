@@ -22,7 +22,7 @@ export function ProfilePanel({ profile, busy, onChange, onReset }: {
       </fieldset>
       <div className="privacy">
         <h3>Dina uppgifter</h3>
-        <p>Samtal, profil och dokument sparas bara i den här webbläsaren. När du chattar skickas de till Claude för att skapa svar.</p>
+        <p>Samtal, profil och dokument sparas bara i den här webbläsaren. När du chattar skickas de till Claude för att skapa svar. <a href="/integritet">Läs mer</a></p>
         <button disabled={busy} onClick={() => { if (window.confirm("Radera samtal, profil, sparade jobb och alla dokument? Det går inte att ångra.")) onReset(); }}>Radera allt</button>
       </div>
     </>

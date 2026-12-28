@@ -2,7 +2,7 @@ import { JobSearchError, searchJobs } from "@/lib/jobsearch";
 import { rateLimited } from "@/lib/ratelimit";
 
 export async function GET(req: Request) {
-  if (rateLimited(req, "jobs", 40)) {
+  if (await rateLimited(req, "jobs", 40)) {
     return Response.json({ message: "För många sökningar. Vänta en minut." }, { status: 429 });
   }
   const params = new URL(req.url).searchParams;

@@ -1,17 +1,15 @@
-// Enkel spärr per IP-adress och serverprocess. Den stoppar slarv och enkelt
-// missbruk, men delas inte mellan flera servrar: byt till Redis eller
-// liknande innan sajten får många användare.
-const hits = new Map<string, number[]>();
+import { createHash } from "node:crypto";
+import { add } from "./counter";
 
-export function rateLimited(req: Request, bucket: string, max: number, windowMs = 60_000): boolean {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "lokal";
-  const key = `${bucket}:${ip}`;
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > 10_000) {
-    for (const [k, times] of hits) if (now - times[times.length - 1] > windowMs) hits.delete(k);
-  }
-  return recent.length > max;
+// IP-adressen lagras bara som en kontrollsumma, saltad med en hemlighet.
+function visitor(req: Request): string {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "lokal";
+  const salt = process.env.KV_REST_API_TOKEN || process.env.ANTHROPIC_API_KEY || "";
+  return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 24);
+}
+
+/** Sant när besökaren gjort fler än `max` anrop under perioden. */
+export async function rateLimited(req: Request, bucket: string, max: number, seconds = 60): Promise<boolean> {
+  const period = Math.floor(Date.now() / 1000 / seconds);
+  return (await add(`spärr:${bucket}:${seconds}:${period}:${visitor(req)}`, 1, seconds)) > max;
 }

@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { after } from "next/server";
 import { runTool, STATUS, SYSTEM_PROMPT, TOOLS } from "@/lib/assistant";
+import { budgetSpent, cost, spend, type Usage } from "@/lib/budget";
 import { parseHistory } from "@/lib/history";
 import { rateLimited } from "@/lib/ratelimit";
 import type { ChatEvent } from "@/lib/types";
@@ -12,17 +14,27 @@ const MODEL = process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
 const FALLBACK = MODEL.includes("haiku")
   ? {}
   : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const };
-const MAX_BODY = 3_000_000;
+const MAX_BODY = 800_000;
 const MAX_TURNS = 14;
 
-const NO_KEY = "Servern saknar API-nyckel. Lägg in ANTHROPIC_API_KEY i .env.local och starta om.";
+const DAILY_MESSAGES = 60;
+
+// Besökare på den publicerade sajten har ingen nytta av tips om nyckeln.
+const LIVE = process.env.NODE_ENV === "production";
+const NO_KEY = LIVE
+  ? "AI:n är inte inkopplad just nu. Försök igen senare."
+  : "Servern saknar API-nyckel. Lägg in ANTHROPIC_API_KEY i .env.local och starta om.";
+const BAD_KEY = LIVE
+  ? NO_KEY
+  : "API-nyckeln godkändes inte. Kontrollera ANTHROPIC_API_KEY i .env.local och starta om.";
+const BUDGET = "AI:n har nått dagens gräns. Försök igen i morgon. Jobbsökningen och dina dokument fungerar som vanligt.";
 
 class ChatError extends Error {}
 
 function userMessage(err: unknown): string {
   if (err instanceof ChatError) return err.message;
   if (err instanceof Anthropic.CredentialsError) return NO_KEY;
-  if (err instanceof Anthropic.AuthenticationError) return "API-nyckeln godkändes inte. Kontrollera ANTHROPIC_API_KEY i .env.local och starta om.";
+  if (err instanceof Anthropic.AuthenticationError) return BAD_KEY;
   if (err instanceof Anthropic.RateLimitError) return "Det är många som använder AI:n just nu. Vänta en minut och försök igen.";
   // Slut på krediter saknar egen felklass i SDK:n, så texten får avgöra.
   if (err instanceof Anthropic.APIError && (err.status === 402 || /credit balance/i.test(err.message))) {
@@ -35,7 +47,7 @@ function userMessage(err: unknown): string {
 }
 
 export async function POST(req: Request) {
-  if (rateLimited(req, "chat", 15)) {
+  if (await rateLimited(req, "chat", 15)) {
     return Response.json({ message: "För många meddelanden på kort tid. Vänta en minut." }, { status: 429 });
   }
   const body = await req.text();
@@ -50,9 +62,17 @@ export async function POST(req: Request) {
   }
   if (!history) return Response.json({ message: "Ogiltigt samtal." }, { status: 400 });
 
+  if (await budgetSpent()) return Response.json({ message: BUDGET }, { status: 503 });
+  if (await rateLimited(req, "chat", DAILY_MESSAGES, 86_400)) {
+    return Response.json({ message: "Du har nått dagens gräns för antal meddelanden. Försök igen i morgon." }, { status: 429 });
+  }
+
   const encoder = new TextEncoder();
   const start = history;
   const abort = new AbortController();
+  // Håller servern vaken tills kostnaden är bokförd, även om besökaren går.
+  let finish = () => {};
+  after(new Promise<void>((resolve) => { finish = resolve; }));
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -67,6 +87,8 @@ export async function POST(req: Request) {
           console.error("chat:", err instanceof Error ? `${err.name}: ${err.message}` : err);
           emit({ type: "error", message: userMessage(err) });
         }
+      } finally {
+        finish();
       }
       if (!abort.signal.aborted) controller.close();
     },
@@ -95,7 +117,10 @@ async function converse(
   let retries = 0;
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
+    if (turn > 0 && (await budgetSpent())) throw new ChatError(BUDGET);
     let sentText = false;
+    let usage: Usage | null = null;
+    let streamed = 0;
     const stream = client.beta.messages.stream(
       {
         model: MODEL,
@@ -116,12 +141,14 @@ async function converse(
       emit({ type: "text", delta });
     });
     stream.on("streamEvent", (event) => {
+      if (event.type === "message_start") usage = event.message.usage;
+      if (event.type === "content_block_delta") streamed += JSON.stringify(event.delta).length;
       if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
         emit({ type: "status", text: STATUS[event.content_block.name] ?? "Arbetar" });
       }
     });
 
-    let message: Anthropic.Beta.BetaMessage;
+    let message: Anthropic.Beta.BetaMessage | undefined;
     try {
       message = await stream.finalMessage();
       retries = 0;
@@ -130,6 +157,10 @@ async function converse(
       // text redan visats, för då skulle den komma två gånger.
       if (signal.aborted || err instanceof Anthropic.APIError || sentText || retries++ >= 2) throw err;
       continue;
+    } finally {
+      // Avbryts svaret saknas slutsumman. Då uppskattas den från det som hann komma.
+      const used = message?.usage ?? (usage && { ...(usage as Usage), output_tokens: Math.ceil(streamed / 3) });
+      if (used) await spend(cost(MODEL, used));
     }
 
     if (message.stop_reason === "refusal") {
