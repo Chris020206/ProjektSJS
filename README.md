@@ -61,7 +61,7 @@ npm install
 npm run dev
 ```
 
-Öppna <http://localhost:3000> och skriv "hej" i chatten. Svarar AI:n är allt rätt inkopplat. Stäng av med Ctrl+C i terminalen.
+Öppna <http://localhost:3000>, klicka på **Kom igång** och skriv "hej" i chatten. Svarar AI:n är allt rätt inkopplat. Stäng av med Ctrl+C i terminalen.
 
 ### Om det inte fungerar
 
@@ -89,6 +89,9 @@ Hela samtalet skickas med varje gång, så långa samtal kostar mer. För Haiku 
 
 | Del | Var |
 |---|---|
+| Sajtens namn | `lib/site.ts` |
+| Startsidan | `app/page.tsx`, `app/start.module.css` |
+| Verktyget (`/verktyg`) | `components/App.tsx` |
 | AI:ns instruktioner och verktyg | `lib/assistant.ts` |
 | Samtalet med Claude (strömmas) | `app/api/chat/route.ts` |
 | Arbetsförmedlingens JobSearch API | `lib/jobsearch.ts` |

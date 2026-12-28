@@ -1,15 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildUserMessage, EMPTY, mark, upsert, type State, type Upload } from "@/lib/state";
+import { STORAGE_KEY } from "@/lib/storage";
 import type { ChatEvent, Job } from "@/lib/types";
 import { Chat } from "./Chat";
 import { CvPanel } from "./CvPanel";
 import { JobsPanel } from "./JobsPanel";
 import { LetterPanel } from "./LetterPanel";
+import { Logo } from "./Logo";
 import { ProfilePanel } from "./ProfilePanel";
 
-const KEY = "nasta-jobb:v1";
 type Tab = "chatt" | "jobb" | "cv" | "brev" | "profil";
 const TABS: [Tab, string][] = [["chatt", "Chatt"], ["jobb", "Jobb"], ["cv", "CV"], ["brev", "Brev"], ["profil", "Profil"]];
 
@@ -26,7 +28,7 @@ export function App() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) setState({ ...EMPTY, ...JSON.parse(raw) });
     } catch {
       // Trasig eller blockerad lagring: börja om från tomt.
@@ -39,7 +41,7 @@ export function App() {
     // aldrig lämnar chatten och historiken i otakt.
     if (!ready || status !== null) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       setStorageFull(false);
     } catch {
       setStorageFull(true);
@@ -164,7 +166,8 @@ export function App() {
   return (
     <div className="app" data-tab={tab}>
       <header className="top">
-        <h1>Nästa <mark>jobb</mark></h1>
+        {/* Ingen länk medan AI:n svarar, för då skulle svaret gå förlorat. */}
+        <h1>{busy ? <Logo /> : <Link href="/"><Logo /></Link>}</h1>
         <nav className="tabs" aria-label="Delar">
           {TABS.map(([id, label]) => (
             <button
